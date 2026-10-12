@@ -44,6 +44,7 @@ func TestRenderConfigIncludesNaiveForwardProxyShape(t *testing.T) {
 		"auto_https off",
 		"order forward_proxy first",
 		"protocols h1 h2",
+		"read_body_idle -1s",
 		":443, us.sswnat.com, naive.example.com {",
 		"bind 0.0.0.0",
 		"tls \"/etc/v2naive/fullchain.cer\" \"/etc/v2naive/cert.key\"",

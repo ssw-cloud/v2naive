@@ -311,6 +311,12 @@ func (s *Server) renderConfig() []byte {
 	buf.WriteString("  order forward_proxy first\n")
 	buf.WriteString("  servers {\n")
 	buf.WriteString("    protocols h1 h2\n")
+	// Naive CONNECT request bodies are tunnel uploads and may legitimately
+	// remain silent while downloads continue. Caddy 2.11.6+ otherwise applies
+	// a one-minute read-body idle timeout that would terminate those tunnels.
+	buf.WriteString("    timeouts {\n")
+	buf.WriteString("      read_body_idle -1s\n")
+	buf.WriteString("    }\n")
 	buf.WriteString("  }\n")
 	buf.WriteString("}\n\n")
 
