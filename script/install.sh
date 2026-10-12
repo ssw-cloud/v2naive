@@ -16,8 +16,9 @@ LOG_DIR="${LOG_DIR:-/var/log/v2naive}"
 LOGROTATE_PATH="/etc/logrotate.d/${SERVICE_NAME}"
 STATE_DIR="${STATE_DIR:-/var/lib/v2naive}"
 RELEASE_VERSION="${RELEASE_VERSION:-latest}"
-GO_VERSION="${GO_VERSION:-1.25.6}"
-MIN_GO_VERSION="${MIN_GO_VERSION:-1.24.0}"
+GO_VERSION="${GO_VERSION:-1.26.9}"
+MIN_GO_VERSION="${MIN_GO_VERSION:-1.26.0}"
+XCADDY_VERSION="${XCADDY_VERSION:-v0.4.7}"
 GO_BIN=""
 BUILD_FROM_SOURCE=0
 ENGINE="${ENGINE:-caddy}"
@@ -424,17 +425,40 @@ build_naive_caddy() {
   ensure_go
   sync_repo
   local gopath
+  local caddy_version_file="${SRC_DIR}/runtime/CADDY_VERSION"
+  local caddy_patch="${SRC_DIR}/runtime/caddy-sing-quic-bbrv1.patch"
+  local caddy_version
+  local caddy_source_dir
   gopath="$("$GO_BIN" env GOPATH)"
   [[ -d "${SRC_DIR}/runtime/forwardproxy" ]] || fail "missing local forwardproxy runtime sources"
-  log "building naive caddy runtime from source"
-  "$GO_BIN" install github.com/caddyserver/xcaddy/cmd/xcaddy@latest
+  [[ -f "$caddy_version_file" ]] || fail "missing Caddy runtime version: ${caddy_version_file}"
+  [[ -f "$caddy_patch" ]] || fail "missing Caddy runtime patch: ${caddy_patch}"
+  caddy_version="$(trim "$(<"$caddy_version_file")")"
+  [[ -n "$caddy_version" ]] || fail "empty Caddy runtime version"
+  caddy_source_dir="$(mktemp -d /tmp/v2naive-caddy-source.XXXXXX)"
+
+  log "building naive caddy runtime ${caddy_version} with sing-quic BBRv1"
+  "$GO_BIN" install "github.com/caddyserver/xcaddy/cmd/xcaddy@${XCADDY_VERSION}"
+  if ! git clone --quiet --depth 1 --branch "$caddy_version" https://github.com/caddyserver/caddy.git "$caddy_source_dir"; then
+    rm -rf "$caddy_source_dir"
+    fail "failed to clone Caddy ${caddy_version}"
+  fi
+  if ! git -C "$caddy_source_dir" apply --index --unidiff-zero "$caddy_patch"; then
+    rm -rf "$caddy_source_dir"
+    fail "failed to apply sing-quic BBRv1 patch to Caddy ${caddy_version}"
+  fi
   mkdir -p "$INSTALL_DIR"
-  (
+  if ! (
     cd "$INSTALL_DIR"
-    "${gopath}/bin/xcaddy" build \
+    "${gopath}/bin/xcaddy" build "$caddy_version" \
       --output "$CADDY_BIN_PATH" \
+      --replace "github.com/caddyserver/caddy/v2=${caddy_source_dir}" \
       --with github.com/caddyserver/forwardproxy="${SRC_DIR}/runtime/forwardproxy"
-  )
+  ); then
+    rm -rf "$caddy_source_dir"
+    fail "failed to build Caddy ${caddy_version}"
+  fi
+  rm -rf "$caddy_source_dir"
   chmod 0755 "$CADDY_BIN_PATH"
 }
 

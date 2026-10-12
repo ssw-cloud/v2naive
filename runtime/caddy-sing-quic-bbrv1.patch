@@ -1,0 +1,43 @@
+diff --git a/go.mod b/go.mod
+index 6ae9170..c78bacf 100644
+--- a/go.mod
++++ b/go.mod
+@@ -25 +25,2 @@ require (
+-	github.com/quic-go/quic-go v0.63.0
++	github.com/sagernet/quic-go v0.61.0-sing-box-mod.9
++	github.com/sagernet/sing-quic v0.7.2-0.20261002084117-75c3ac4fa12b
+diff --git a/listeners.go b/listeners.go
+index 48482d7..1877ac1 100644
+--- a/listeners.go
++++ b/listeners.go
+@@ -32,3 +32,3 @@ import (
+-	"github.com/quic-go/quic-go"
+-	"github.com/quic-go/quic-go/http3"
+-	h3qlog "github.com/quic-go/quic-go/http3/qlog"
++	"github.com/sagernet/quic-go"
++	"github.com/sagernet/quic-go/http3"
++	h3qlog "github.com/sagernet/quic-go/http3/qlog"
+diff --git a/modules/caddyhttp/reverseproxy/httptransport.go b/modules/caddyhttp/reverseproxy/httptransport.go
+index 967ac53..9916602 100644
+--- a/modules/caddyhttp/reverseproxy/httptransport.go
++++ b/modules/caddyhttp/reverseproxy/httptransport.go
+@@ -35,2 +35,2 @@ import (
+-	"github.com/quic-go/quic-go"
+-	"github.com/quic-go/quic-go/http3"
++	"github.com/sagernet/quic-go"
++	"github.com/sagernet/quic-go/http3"
+diff --git a/modules/caddyhttp/server.go b/modules/caddyhttp/server.go
+index 4627bd6..702e5d4 100644
+--- a/modules/caddyhttp/server.go
++++ b/modules/caddyhttp/server.go
+@@ -35 +35,3 @@ import (
+-	"github.com/quic-go/quic-go/http3"
++	"github.com/sagernet/quic-go"
++	"github.com/sagernet/quic-go/http3"
++	bbr "github.com/sagernet/sing-quic/congestion_meta2"
+@@ -1073,0 +1076,5 @@ func (s *Server) serveHTTP3(addr caddy.NetworkAddress, tlsCfg *tls.Config) error
++			ConnContext: func(ctx context.Context, conn *quic.Conn) context.Context {
++				conn.SetCongestionControl(bbr.NewBbrSenderWithProfile(conn.InitialPacketSize(), bbr.ProfileStandard))
++				s.logger.Info("installed QUIC congestion controller", zap.String("controller", "sing-quic BBRv1"), zap.String("profile", "standard"))
++				return ctx
++			},

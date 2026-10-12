@@ -26,7 +26,7 @@ jobs:
       - name: Setup Go
         uses: actions/setup-go@v5
         with:
-          go-version: "1.25.6"
+          go-version: "1.26.9"
 
       - name: Build Archive
         env:
@@ -44,7 +44,20 @@ jobs:
           tar -C "dist/${GOARCH}" -czf "dist/v2naive_linux_${GOARCH}.tar.gz" .
 
       - name: Setup xcaddy
-        run: go install github.com/caddyserver/xcaddy/cmd/xcaddy@latest
+        run: go install github.com/caddyserver/xcaddy/cmd/xcaddy@v0.4.7
+
+      - name: Resolve Caddy Runtime Version
+        run: printf 'CADDY_VERSION=%s\n' "$(<runtime/CADDY_VERSION)" >> "$GITHUB_ENV"
+
+      - name: Checkout Caddy Runtime
+        uses: actions/checkout@v4
+        with:
+          repository: caddyserver/caddy
+          ref: ${{ env.CADDY_VERSION }}
+          path: .caddy-bbr
+
+      - name: Apply QUIC BBRv1 Patch
+        run: git -C .caddy-bbr apply --index --unidiff-zero "$GITHUB_WORKSPACE/runtime/caddy-sing-quic-bbrv1.patch"
 
       - name: Build Patched Caddy Runtime
         env:
@@ -53,9 +66,13 @@ jobs:
           CGO_ENABLED: 0
         run: |
           mkdir -p "dist/caddy-${GOARCH}"
-          "$(go env GOPATH)/bin/xcaddy" build \
+          "$(go env GOPATH)/bin/xcaddy" build "$CADDY_VERSION" \
             --output "dist/caddy-${GOARCH}/caddy" \
-            --with github.com/caddyserver/forwardproxy=./runtime/forwardproxy
+            --replace "github.com/caddyserver/caddy/v2=$GITHUB_WORKSPACE/.caddy-bbr" \
+            --with "github.com/caddyserver/forwardproxy=$GITHUB_WORKSPACE/runtime/forwardproxy"
+          go version -m "dist/caddy-${GOARCH}/caddy" | grep -F $'dep\tgithub.com/caddyserver/caddy/v2\t'"$CADDY_VERSION"
+          go version -m "dist/caddy-${GOARCH}/caddy" | grep -F $'dep\tgithub.com/sagernet/sing-quic\t'
+          go version -m "dist/caddy-${GOARCH}/caddy" | grep -F $'dep\tgithub.com/caddyserver/forwardproxy\t'
           tar -C "dist/caddy-${GOARCH}" -czf "dist/v2naive_caddy_linux_${GOARCH}.tar.gz" .
 
       - name: Upload Workflow Artifact

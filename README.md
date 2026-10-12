@@ -10,7 +10,7 @@
 当前实现重点：
 
 - `v2node` 节点类型下的 `protocol=naive`
-- `Runtime.Engine=caddy` 时使用官方 `klzgrad/forwardproxy@naive` 运行真 naive 协议
+- `Runtime.Engine=caddy` 时使用基于 `klzgrad/forwardproxy@naive` 的自定义 Caddy 2.11.7 runtime 运行真 naive 协议
 - `Runtime.Engine=legacy` 时保留旧的 TLS + HTTP/2 / HTTP/1.1 forward proxy，方便回滚
 - 用户热更新
 - 基础证书模式：`file` / `self` / `http` / `dns`
@@ -114,7 +114,8 @@ token 只需要对该私有仓库有只读权限。脚本会用同一个 `V2NAIV
 
 - 会优先下载 release 里的 `v2naive_caddy_linux_<arch>.tar.gz`
 - 没有对应 release 时，再自动同步本仓库源码
-- 然后用 `xcaddy` 从 [runtime/forwardproxy](/Users/raoziyang/CodexProjects/v2naive/runtime/forwardproxy/go.mod:1) 构建自定义 Caddy
+- 然后用 `xcaddy` 从 [`runtime/forwardproxy`](runtime/forwardproxy/go.mod) 构建固定版本的自定义 Caddy
+- 当前 runtime 固定为 Caddy 2.11.7，并使用[上游 `v2.11.7-naive`](https://github.com/klzgrad/forwardproxy/releases/tag/v2.11.7-naive) 的 sing-quic BBRv1 拥塞控制补丁
 - 这样 `v2naive` 才能拿到每条 naive 隧道的用户/IP/上下行事件，继续对接 v2board 的流量与在线上报
 
 如果要指定版本：
