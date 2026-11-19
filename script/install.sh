@@ -426,26 +426,28 @@ build_naive_caddy() {
   sync_repo
   local gopath
   local caddy_version_file="${SRC_DIR}/runtime/CADDY_VERSION"
-  local caddy_patch="${SRC_DIR}/runtime/caddy-sing-quic-bbrv1.patch"
+  local caddy_bbr_patch="${SRC_DIR}/runtime/caddy-sing-quic-bbrv1.patch"
+  local caddy_idle_patch="${SRC_DIR}/runtime/caddy-read-idle-timeout.patch"
   local caddy_version
   local caddy_source_dir
   gopath="$("$GO_BIN" env GOPATH)"
   [[ -d "${SRC_DIR}/runtime/forwardproxy" ]] || fail "missing local forwardproxy runtime sources"
   [[ -f "$caddy_version_file" ]] || fail "missing Caddy runtime version: ${caddy_version_file}"
-  [[ -f "$caddy_patch" ]] || fail "missing Caddy runtime patch: ${caddy_patch}"
+  [[ -f "$caddy_bbr_patch" ]] || fail "missing Caddy runtime patch: ${caddy_bbr_patch}"
+  [[ -f "$caddy_idle_patch" ]] || fail "missing Caddy runtime patch: ${caddy_idle_patch}"
   caddy_version="$(trim "$(<"$caddy_version_file")")"
   [[ -n "$caddy_version" ]] || fail "empty Caddy runtime version"
   caddy_source_dir="$(mktemp -d /tmp/v2naive-caddy-source.XXXXXX)"
 
-  log "building naive caddy runtime ${caddy_version} with sing-quic BBRv1"
+  log "building naive caddy runtime ${caddy_version} with v2.11.7-naive2 patches"
   "$GO_BIN" install "github.com/caddyserver/xcaddy/cmd/xcaddy@${XCADDY_VERSION}"
   if ! git clone --quiet --depth 1 --branch "$caddy_version" https://github.com/caddyserver/caddy.git "$caddy_source_dir"; then
     rm -rf "$caddy_source_dir"
     fail "failed to clone Caddy ${caddy_version}"
   fi
-  if ! git -C "$caddy_source_dir" apply --index --unidiff-zero "$caddy_patch"; then
+  if ! git -C "$caddy_source_dir" apply --index --unidiff-zero "$caddy_bbr_patch" "$caddy_idle_patch"; then
     rm -rf "$caddy_source_dir"
-    fail "failed to apply sing-quic BBRv1 patch to Caddy ${caddy_version}"
+    fail "failed to apply naive runtime patches to Caddy ${caddy_version}"
   fi
   mkdir -p "$INSTALL_DIR"
   if ! (

@@ -115,8 +115,8 @@ token 只需要对该私有仓库有只读权限。脚本会用同一个 `V2NAIV
 - 会优先下载 release 里的 `v2naive_caddy_linux_<arch>.tar.gz`
 - 没有对应 release 时，再自动同步本仓库源码
 - 然后用 `xcaddy` 从 [`runtime/forwardproxy`](runtime/forwardproxy/go.mod) 构建固定版本的自定义 Caddy
-- 当前 runtime 固定为 Caddy 2.11.7，并使用[上游 `v2.11.7-naive`](https://github.com/klzgrad/forwardproxy/releases/tag/v2.11.7-naive) 的 sing-quic BBRv1 拥塞控制补丁
-- 针对 Naive CONNECT 隧道关闭 Caddy 的请求体空闲超时，避免纯下载或空闲连接在一分钟后被误断；写阻塞和请求头超时保护仍然保留
+- 当前 runtime 固定为 Caddy 2.11.7，并跟进[上游 `v2.11.7-naive2`](https://github.com/klzgrad/forwardproxy/releases/tag/v2.11.7-naive2) 的 sing-quic BBRv1 与长隧道空闲超时补丁
+- 仅把已认证 Naive CONNECT 隧道的请求体空闲超时延长到 24 小时，避免纯下载或空闲连接在一分钟后被误断；普通请求仍保留 Caddy 的默认超时保护
 - 这样 `v2naive` 才能拿到每条 naive 隧道的用户/IP/上下行事件，继续对接 v2board 的流量与在线上报
 
 如果要指定版本：

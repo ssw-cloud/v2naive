@@ -416,6 +416,13 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request, next caddyht
 		case 2: // http2: keep reading from "request" and writing into same response
 			fallthrough
 		case 3:
+			// Allow authenticated tunnels to remain idle for up to 24 hours.
+			// This reader belongs to this CONNECT request; hard deadlines still apply.
+			if h.hasAuthentication() {
+				if reader, _ := caddyhttp.IdleTimeoutsFromContext(r.Context()); reader != nil {
+					reader.Override(86400*time.Second, 0)
+				}
+			}
 			defer r.Body.Close()
 			return dualStream(targetConn, r.Body, w, r.Header.Get("Padding") != "", stats, userLimiter)
 		}

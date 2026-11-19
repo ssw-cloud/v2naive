@@ -56,8 +56,11 @@ jobs:
           ref: ${{ env.CADDY_VERSION }}
           path: .caddy-bbr
 
-      - name: Apply QUIC BBRv1 Patch
-        run: git -C .caddy-bbr apply --index --unidiff-zero "$GITHUB_WORKSPACE/runtime/caddy-sing-quic-bbrv1.patch"
+      - name: Apply Naive Runtime Patches
+        run: |
+          git -C .caddy-bbr apply --index --unidiff-zero \
+            "$GITHUB_WORKSPACE/runtime/caddy-sing-quic-bbrv1.patch" \
+            "$GITHUB_WORKSPACE/runtime/caddy-read-idle-timeout.patch"
 
       - name: Build Patched Caddy Runtime
         env:
