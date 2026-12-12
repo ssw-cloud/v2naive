@@ -14,6 +14,7 @@ const DefaultNodeTimeout = 15
 type Conf struct {
 	LogConfig     LogConfig     `mapstructure:"Log"`
 	RuntimeConfig RuntimeConfig `mapstructure:"Runtime"`
+	SpeedLimit    int           `mapstructure:"SpeedLimit"`
 	NodeConfigs   []NodeConfig  `mapstructure:"Nodes"`
 }
 
@@ -28,6 +29,7 @@ type NodeConfig struct {
 	Key        string `mapstructure:"ApiKey"`
 	Timeout    int    `mapstructure:"Timeout"`
 	RetryCount *int   `mapstructure:"RetryCount"`
+	SpeedLimit *int   `mapstructure:"SpeedLimit"`
 }
 
 const (
@@ -71,13 +73,28 @@ func (c *Conf) LoadFromPath(filePath string) error {
 	if err := v.Unmarshal(c); err != nil {
 		return fmt.Errorf("unmarshal config error: %w", err)
 	}
+	if c.SpeedLimit < 0 {
+		c.SpeedLimit = 0
+	}
 	for i := range c.NodeConfigs {
 		if c.NodeConfigs[i].RetryCount == nil {
 			c.NodeConfigs[i].RetryCount = intPtr(DefaultNodeRetryCount)
 		}
+		if c.NodeConfigs[i].SpeedLimit == nil {
+			c.NodeConfigs[i].SpeedLimit = intPtr(c.SpeedLimit)
+		} else if *c.NodeConfigs[i].SpeedLimit < 0 {
+			c.NodeConfigs[i].SpeedLimit = intPtr(0)
+		}
 	}
 	c.RuntimeConfig.normalize()
 	return nil
+}
+
+func (c NodeConfig) EffectiveSpeedLimit() int {
+	if c.SpeedLimit == nil || *c.SpeedLimit <= 0 {
+		return 0
+	}
+	return *c.SpeedLimit
 }
 
 func intPtr(v int) *int {

@@ -48,13 +48,17 @@ type UserLimitInfo struct {
 	ExpireTime        int64
 }
 
-func New(users []panel.UserInfo, aliveList map[int]int) *Limiter {
+func New(users []panel.UserInfo, aliveList map[int]int, nodeSpeedLimit int) *Limiter {
+	if nodeSpeedLimit < 0 {
+		nodeSpeedLimit = 0
+	}
 	l := &Limiter{
-		AliveList:     cloneAliveList(aliveList),
-		UserOnlineIP:  new(sync.Map),
-		OldUserOnline: new(sync.Map),
-		UserLimitInfo: new(sync.Map),
-		SpeedLimiter:  new(sync.Map),
+		NodeSpeedLimit: nodeSpeedLimit,
+		AliveList:      cloneAliveList(aliveList),
+		UserOnlineIP:   new(sync.Map),
+		OldUserOnline:  new(sync.Map),
+		UserLimitInfo:  new(sync.Map),
+		SpeedLimiter:   new(sync.Map),
 	}
 	for _, user := range users {
 		l.UserLimitInfo.Store(user.Uuid, &UserLimitInfo{
@@ -87,7 +91,7 @@ func (l *Limiter) UpdateUsers(added, deleted, modified []panel.UserInfo) {
 			info.SpeedLimit = user.SpeedLimit
 			info.DeviceLimit = user.DeviceLimit
 			l.UserLimitInfo.Store(user.Uuid, info)
-			l.updateBucket(user.Uuid, determineSpeedLimit(l.NodeSpeedLimit, user.SpeedLimit))
+			l.updateBucket(user.Uuid, DetermineSpeedLimit(l.NodeSpeedLimit, user.SpeedLimit))
 		}
 	}
 	for _, user := range added {
@@ -96,7 +100,7 @@ func (l *Limiter) UpdateUsers(added, deleted, modified []panel.UserInfo) {
 			SpeedLimit:  user.SpeedLimit,
 			DeviceLimit: user.DeviceLimit,
 		})
-		l.updateBucket(user.Uuid, determineSpeedLimit(l.NodeSpeedLimit, user.SpeedLimit))
+		l.updateBucket(user.Uuid, DetermineSpeedLimit(l.NodeSpeedLimit, user.SpeedLimit))
 	}
 }
 
@@ -135,7 +139,7 @@ func (l *Limiter) Authorize(uuid, ip string) (int, bool) {
 	if reject {
 		return 0, true
 	}
-	return determineSpeedLimit(l.NodeSpeedLimit, info.SpeedLimit), false
+	return DetermineSpeedLimit(l.NodeSpeedLimit, info.SpeedLimit), false
 }
 
 func (l *Limiter) UserID(uuid string) int {
@@ -188,23 +192,23 @@ func (l *Limiter) GetOnlineDevice() []panel.OnlineUser {
 	return users
 }
 
-func determineSpeedLimit(limit1, limit2 int) int {
-	if limit1 == 0 || limit2 == 0 {
-		if limit1 > limit2 {
-			return limit1
-		}
-		if limit1 < limit2 {
-			return limit2
-		}
-		return 0
+func DetermineSpeedLimit(limit1, limit2 int) int {
+	if limit1 < 0 {
+		limit1 = 0
 	}
-	if limit1 > limit2 {
+	if limit2 < 0 {
+		limit2 = 0
+	}
+	if limit1 == 0 {
 		return limit2
+	}
+	if limit2 == 0 {
+		return limit1
 	}
 	if limit1 < limit2 {
 		return limit1
 	}
-	return limit1
+	return limit2
 }
 
 func (l *Limiter) admit(uuid, ip string) (*UserLimitInfo, bool) {

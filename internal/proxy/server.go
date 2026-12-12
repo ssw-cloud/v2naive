@@ -44,12 +44,17 @@ type trafficCounter struct {
 	down int64
 }
 
-func New(node *panel.NodeInfo, users []panel.UserInfo, alive map[int]int) *Server {
+func New(node *panel.NodeInfo, users []panel.UserInfo, alive map[int]int, nodeSpeedLimit int) *Server {
+	panelSpeedLimit := 0
+	if node != nil {
+		panelSpeedLimit = node.SpeedLimit
+	}
+	effectiveSpeedLimit := limiter.DetermineSpeedLimit(nodeSpeedLimit, panelSpeedLimit)
 	s := &Server{
 		node:    node,
 		users:   make(map[string]panel.UserInfo, len(users)),
 		stats:   make(map[string]*trafficCounter, len(users)),
-		limiter: limiter.New(users, alive),
+		limiter: limiter.New(users, alive, effectiveSpeedLimit),
 		transport: &http.Transport{
 			Proxy:               nil,
 			TLSHandshakeTimeout: 15 * time.Second,
@@ -110,7 +115,10 @@ func (s *Server) Start() error {
 			log.WithError(err).Error("v2naive serve failed")
 		}
 	}()
-	log.WithField("addr", addr).Info("v2naive listener started")
+	log.WithFields(log.Fields{
+		"addr":             addr,
+		"node_speed_limit": s.limiter.NodeSpeedLimit,
+	}).Info("v2naive listener started")
 	return nil
 }
 

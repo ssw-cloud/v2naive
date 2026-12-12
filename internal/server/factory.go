@@ -9,12 +9,12 @@ import (
 	"github.com/ssw-cloud/v2naive/internal/proxy"
 )
 
-func New(node *panel.NodeInfo, users []panel.UserInfo, alive map[int]int, runtime conf.RuntimeConfig) (Server, error) {
+func New(node *panel.NodeInfo, users []panel.UserInfo, alive map[int]int, runtime conf.RuntimeConfig, nodeSpeedLimit int) (Server, error) {
 	switch runtime.EngineName() {
 	case conf.EngineLegacy:
-		return proxy.New(node, users, alive), nil
+		return proxy.New(node, users, alive, nodeSpeedLimit), nil
 	case conf.EngineCaddy:
-		return caddyproc.New(node, users, alive, runtime), nil
+		return caddyproc.New(node, users, alive, runtime, nodeSpeedLimit), nil
 	default:
 		return nil, fmt.Errorf("unsupported runtime engine: %s", runtime.Engine)
 	}

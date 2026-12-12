@@ -36,7 +36,7 @@ func TestRenderConfigIncludesNaiveForwardProxyShape(t *testing.T) {
 		CaddyPath:     "/opt/v2naive/caddy",
 		WorkingDir:    "/var/lib/v2naive",
 		AdminPortBase: 22019,
-	})
+	}, 0)
 
 	text := string(server.renderConfig())
 	for _, needle := range []string{
@@ -82,7 +82,7 @@ func TestRenderConfigUsesLocalAuthWhenNoUsers(t *testing.T) {
 		CaddyPath:     "/opt/v2naive/caddy",
 		WorkingDir:    "/var/lib/v2naive",
 		AdminPortBase: 22019,
-	})
+	}, 0)
 
 	text := string(server.renderConfig())
 	if !strings.Contains(text, "v2naive_auth") {
@@ -110,7 +110,7 @@ func TestRenderConfigAddsPortToHostSiteAddresses(t *testing.T) {
 		CaddyPath:     "/opt/v2naive/caddy",
 		WorkingDir:    "/var/lib/v2naive",
 		AdminPortBase: 22019,
-	})
+	}, 0)
 
 	text := string(server.renderConfig())
 	if !strings.Contains(text, ":4443, jp.example.com:4443, edge.example.com:4443 {") {
@@ -135,7 +135,7 @@ func TestWriteCoverSiteCreatesSSWEdgePages(t *testing.T) {
 		CaddyPath:     "/opt/v2naive/caddy",
 		WorkingDir:    workDir,
 		AdminPortBase: 22019,
-	})
+	}, 0)
 
 	if err := server.writeCoverSite(); err != nil {
 		t.Fatalf("writeCoverSite returned error: %v", err)
@@ -180,7 +180,7 @@ func TestTunnelEventsUpdateOnlineAndTraffic(t *testing.T) {
 		CaddyPath:     "/opt/v2naive/caddy",
 		WorkingDir:    "/var/lib/v2naive",
 		AdminPortBase: 22019,
-	})
+	}, 0)
 
 	server.handleEventLine(`{"type":"open","user":"user-1","ip":"1.2.3.4","target":"example.com:443"}`)
 	online := server.GetOnlineDevice()
@@ -224,7 +224,7 @@ func TestTunnelEventsAcceptHostAndDurationFields(t *testing.T) {
 		CaddyPath:     "/opt/v2naive/caddy",
 		WorkingDir:    "/var/lib/v2naive",
 		AdminPortBase: 22019,
-	})
+	}, 0)
 
 	server.handleEventLine(`{"type":"open","user":"user-1","ip":"1.2.3.4","host":"github.com:443","target":"140.82.114.4:443"}`)
 	server.handleEventLine(`{"type":"close","user":"user-1","ip":"1.2.3.4","host":"github.com:443","target":"140.82.114.4:443","upload":100,"download":200,"duration_ms":3000}`)
@@ -249,7 +249,7 @@ func TestTunnelOpenLogUsesNumericUserID(t *testing.T) {
 		CaddyPath:     "/opt/v2naive/caddy",
 		WorkingDir:    "/var/lib/v2naive",
 		AdminPortBase: 22019,
-	})
+	}, 0)
 
 	var out bytes.Buffer
 	previousOutput := log.StandardLogger().Out
@@ -305,7 +305,7 @@ func TestTunnelLogUsesEventUserIDAfterUserDeleted(t *testing.T) {
 		CaddyPath:     "/opt/v2naive/caddy",
 		WorkingDir:    "/var/lib/v2naive",
 		AdminPortBase: 22019,
-	})
+	}, 0)
 
 	text := server.formatAccessLog(tunnelEvent{
 		User:   "deleted-uuid",
@@ -334,7 +334,7 @@ func TestTrafficEventsKeepDeletedUserIDForAccounting(t *testing.T) {
 		CaddyPath:     "/opt/v2naive/caddy",
 		WorkingDir:    "/var/lib/v2naive",
 		AdminPortBase: 22019,
-	})
+	}, 0)
 
 	server.UpdateUsers(nil, []panel.UserInfo{{Id: 1136, Uuid: "user-1"}}, nil, nil)
 	server.handleEventLine(`{"type":"traffic","user":"user-1","user_id":1136,"ip":"1.2.3.4","host":"github.com:443","target":"140.82.114.4:443","upload":100,"download":200}`)
@@ -363,7 +363,7 @@ func TestPendingTrafficSurvivesUserDeleteUntilConfirm(t *testing.T) {
 		CaddyPath:     "/opt/v2naive/caddy",
 		WorkingDir:    "/var/lib/v2naive",
 		AdminPortBase: 22019,
-	})
+	}, 0)
 
 	server.handleEventLine(`{"type":"traffic","user":"user-1","user_id":7,"ip":"1.2.3.4","host":"github.com:443","target":"140.82.114.4:443","upload":100,"download":200}`)
 	server.UpdateUsers(nil, []panel.UserInfo{{Id: 7, Uuid: "user-1"}}, nil, nil)
@@ -393,7 +393,7 @@ func TestAuthorizeRejectLogsTrafficExhaustedWithCachedUserID(t *testing.T) {
 		CaddyPath:     "/opt/v2naive/caddy",
 		WorkingDir:    "/var/lib/v2naive",
 		AdminPortBase: 22019,
-	})
+	}, 0)
 	server.UpdateUsers(nil, []panel.UserInfo{{Id: 1136, Uuid: "user-1"}}, nil, nil)
 
 	var out bytes.Buffer
@@ -439,7 +439,7 @@ func TestAuthorizeAllowsUserAfterQuotaReset(t *testing.T) {
 		CaddyPath:     "/opt/v2naive/caddy",
 		WorkingDir:    "/var/lib/v2naive",
 		AdminPortBase: 22019,
-	})
+	}, 0)
 
 	server.UpdateUsers(nil, []panel.UserInfo{user}, nil, []panel.UserInfo{})
 	rejected := httptest.NewRecorder()
@@ -495,7 +495,7 @@ func TestConsumeOutputParsesEmbeddedEventPrefix(t *testing.T) {
 		CaddyPath:     "/opt/v2naive/caddy",
 		WorkingDir:    "/var/lib/v2naive",
 		AdminPortBase: 22019,
-	})
+	}, 0)
 
 	stream := strings.NewReader("2026/05/26 07:33:29 info V2NAIVE_EVENT {\"type\":\"open\",\"user\":\"user-2\",\"ip\":\"5.6.7.8\"}\n")
 	server.consumeOutput(stream, false)
@@ -519,7 +519,7 @@ func TestConsumeOutputParsesStructuredCaddyJSONEvent(t *testing.T) {
 		CaddyPath:     "/opt/v2naive/caddy",
 		WorkingDir:    "/var/lib/v2naive",
 		AdminPortBase: 22019,
-	})
+	}, 0)
 
 	stream := strings.NewReader(`{"level":"info","ts":1780000000.0,"logger":"http.handlers.forward_proxy","msg":"V2NAIVE_EVENT {\"type\":\"close\",\"user\":\"user-5\",\"ip\":\"4.3.2.1\",\"target\":\"example.com:443\",\"upload\":333,\"download\":444}"}` + "\n")
 	server.consumeOutput(stream, false)
@@ -549,7 +549,7 @@ func TestAuthorizeRejectsWhenDeviceLimitReached(t *testing.T) {
 		CaddyPath:     "/opt/v2naive/caddy",
 		WorkingDir:    "/var/lib/v2naive",
 		AdminPortBase: 22019,
-	})
+	}, 0)
 
 	request := httptest.NewRequest(http.MethodPost, "/authorize", strings.NewReader(`{"user":"user-3","ip":"9.9.9.9"}`))
 	recorder := httptest.NewRecorder()
@@ -573,7 +573,7 @@ func TestAuthorizeReturnsSpeedLimit(t *testing.T) {
 		CaddyPath:     "/opt/v2naive/caddy",
 		WorkingDir:    "/var/lib/v2naive",
 		AdminPortBase: 22019,
-	})
+	}, 0)
 
 	request := httptest.NewRequest(http.MethodPost, "/authorize", strings.NewReader(`{"user":"user-4","ip":"8.8.8.8"}`))
 	recorder := httptest.NewRecorder()
@@ -591,5 +591,81 @@ func TestAuthorizeReturnsSpeedLimit(t *testing.T) {
 	}
 	if body["user_id"] != 11 {
 		t.Fatalf("expected user_id=11, got %+v", body)
+	}
+}
+
+func TestAuthorizeAppliesNodeSpeedLimitCap(t *testing.T) {
+	server := New(&panel.NodeInfo{
+		Id:         8,
+		ServerPort: 443,
+		SpeedLimit: 120,
+		CertInfo: &panel.CertInfo{
+			CertFile: "/tmp/cert.pem",
+			KeyFile:  "/tmp/key.pem",
+		},
+	}, []panel.UserInfo{
+		{Id: 11, Uuid: "user-unlimited", SpeedLimit: 0},
+		{Id: 12, Uuid: "user-lower", SpeedLimit: 30},
+		{Id: 13, Uuid: "user-higher", SpeedLimit: 200},
+	}, nil, conf.RuntimeConfig{
+		CaddyPath:     "/opt/v2naive/caddy",
+		WorkingDir:    "/var/lib/v2naive",
+		AdminPortBase: 22019,
+	}, 80)
+
+	cases := []struct {
+		uuid string
+		want int
+	}{
+		{uuid: "user-unlimited", want: 80},
+		{uuid: "user-lower", want: 30},
+		{uuid: "user-higher", want: 80},
+	}
+	for _, tc := range cases {
+		request := httptest.NewRequest(http.MethodPost, "/authorize", strings.NewReader(`{"user":"`+tc.uuid+`","ip":"8.8.8.8"}`))
+		recorder := httptest.NewRecorder()
+		server.handleAuthorize(recorder, request)
+		if recorder.Code != http.StatusOK {
+			t.Fatalf("%s: expected 200, got %d", tc.uuid, recorder.Code)
+		}
+		var body map[string]int
+		if err := json.Unmarshal(recorder.Body.Bytes(), &body); err != nil {
+			t.Fatalf("%s: decode body failed: %v", tc.uuid, err)
+		}
+		if body["speed_limit"] != tc.want {
+			t.Fatalf("%s: expected speed_limit=%d, got %+v", tc.uuid, tc.want, body)
+		}
+	}
+}
+
+func TestAuthorizeRespectsPanelNodeSpeedLimitWhenLower(t *testing.T) {
+	server := New(&panel.NodeInfo{
+		Id:         9,
+		ServerPort: 443,
+		SpeedLimit: 60,
+		CertInfo: &panel.CertInfo{
+			CertFile: "/tmp/cert.pem",
+			KeyFile:  "/tmp/key.pem",
+		},
+	}, []panel.UserInfo{
+		{Id: 14, Uuid: "user-14", SpeedLimit: 100},
+	}, nil, conf.RuntimeConfig{
+		CaddyPath:     "/opt/v2naive/caddy",
+		WorkingDir:    "/var/lib/v2naive",
+		AdminPortBase: 22019,
+	}, 100)
+
+	request := httptest.NewRequest(http.MethodPost, "/authorize", strings.NewReader(`{"user":"user-14","ip":"8.8.8.8"}`))
+	recorder := httptest.NewRecorder()
+	server.handleAuthorize(recorder, request)
+	if recorder.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d", recorder.Code)
+	}
+	var body map[string]int
+	if err := json.Unmarshal(recorder.Body.Bytes(), &body); err != nil {
+		t.Fatalf("decode body failed: %v", err)
+	}
+	if body["speed_limit"] != 60 {
+		t.Fatalf("expected speed_limit=60, got %+v", body)
 	}
 }

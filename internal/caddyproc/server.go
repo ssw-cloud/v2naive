@@ -47,9 +47,10 @@ type Server struct {
 	limiter *limiter.Limiter
 }
 
-func New(node *panel.NodeInfo, users []panel.UserInfo, alive map[int]int, runtime conf.RuntimeConfig) *Server {
+func New(node *panel.NodeInfo, users []panel.UserInfo, alive map[int]int, runtime conf.RuntimeConfig, nodeSpeedLimit int) *Server {
 	adminPort := runtime.AdminPortBase + node.Id
 	workDir := filepath.Join(runtime.WorkingDir, fmt.Sprintf("node-%d", node.Id))
+	effectiveSpeedLimit := limiter.DetermineSpeedLimit(nodeSpeedLimit, node.SpeedLimit)
 	server := &Server{
 		node:       node,
 		runtime:    runtime,
@@ -60,7 +61,7 @@ func New(node *panel.NodeInfo, users []panel.UserInfo, alive map[int]int, runtim
 		userIDs:    make(map[string]int, len(users)),
 		stats:      make(map[string]*trafficCounter, len(users)),
 		online:     make(map[string]map[string]int),
-		limiter:    limiter.New(users, alive),
+		limiter:    limiter.New(users, alive, effectiveSpeedLimit),
 	}
 	server.replaceUsers(users)
 	return server
@@ -130,9 +131,10 @@ func (s *Server) Start() error {
 	}
 
 	log.WithFields(log.Fields{
-		"node_id":    s.node.Id,
-		"admin_addr": s.adminAddr,
-		"addr":       fmt.Sprintf("%s:%d", s.node.ListenIP, s.node.ServerPort),
+		"node_id":          s.node.Id,
+		"admin_addr":       s.adminAddr,
+		"addr":             fmt.Sprintf("%s:%d", s.node.ListenIP, s.node.ServerPort),
+		"node_speed_limit": s.limiter.NodeSpeedLimit,
 	}).Info("naive caddy runtime started")
 	return nil
 }

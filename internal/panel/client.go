@@ -40,6 +40,7 @@ type NodeInfo struct {
 	Host         string      `json:"host"`
 	ListenIP     string      `json:"listen_ip"`
 	ServerPort   int         `json:"server_port"`
+	SpeedLimit   int         `json:"speed_limit"`
 	TLS          int         `json:"tls"`
 	TLSSettings  TlsSettings `json:"tls_settings"`
 	BaseConfig   BaseConfig  `json:"base_config"`

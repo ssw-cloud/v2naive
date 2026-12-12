@@ -53,6 +53,41 @@ func TestGetNodeInfoUsesDefaultCertPaths(t *testing.T) {
 	}
 }
 
+func TestGetNodeInfoParsesSpeedLimit(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{
+			"protocol": "naive",
+			"host": "node.example.com",
+			"server_port": 443,
+			"speed_limit": 120,
+			"tls": 1,
+			"base_config": {
+				"push_interval": 60,
+				"pull_interval": 60
+			}
+		}`))
+	}))
+	defer server.Close()
+
+	client, err := New(&conf.NodeConfig{
+		APIHost: server.URL,
+		NodeID:  118,
+		Key:     "token",
+	})
+	if err != nil {
+		t.Fatalf("New returned error: %v", err)
+	}
+
+	info, err := client.GetNodeInfo(context.Background())
+	if err != nil {
+		t.Fatalf("GetNodeInfo returned error: %v", err)
+	}
+	if info.SpeedLimit != 120 {
+		t.Fatalf("expected SpeedLimit=120, got %d", info.SpeedLimit)
+	}
+}
+
 func TestReportUserTrafficReturnsStatusError(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/api/v1/server/UniProxy/push" {

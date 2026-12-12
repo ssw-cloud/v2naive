@@ -43,13 +43,24 @@ Runtime:
   WorkingDir: /var/lib/v2naive
   AdminPortBase: 22019
 
+# 全局默认单用户最高限速（Mbps，0 表示不限速）
+SpeedLimit: 0
+
 Nodes:
   - ApiHost: "https://your-panel.example.com"
     NodeID: 1
     ApiKey: "your-server-token"
     Timeout: 15
     RetryCount: 2
+    # 可选：覆盖单个节点的单用户最高限速（Mbps，省略则继承顶层 SpeedLimit，0 表示不限速）
+    # SpeedLimit: 100
 ```
+
+限速优先级说明：
+
+- 顶层 `SpeedLimit` 作为所有节点的默认单用户最高速率（单位 Mbps，0 表示不限速）；单个节点可通过 `Nodes[].SpeedLimit` 覆盖（省略则继承顶层值，显式设为 `0` 则取消该节点的本地封顶）。
+- 若面板在节点配置中也下发了 `speed_limit`，节点级封顶取本地配置与面板配置中非零的较小值。
+- 实际对每个用户生效的速率为「节点级封顶」与「面板用户 `speed_limit`」中非零的较小值（用户限速更低则按用户限速，用户更高或未限速则按节点级封顶）。
 
 也可以直接复制 [config.yml.example](config.yml.example)。
 

@@ -76,7 +76,7 @@ func (c *Controller) Start() error {
 	c.userList = users
 	c.aliveList = cloneAliveList(aliveMap)
 	c.tag = node.Tag
-	runtimeServer, err := server.New(node, users, aliveMap, c.runtime)
+	runtimeServer, err := server.New(node, users, aliveMap, c.runtime, c.conf.EffectiveSpeedLimit())
 	if err != nil {
 		return fmt.Errorf("create runtime server error: %w", err)
 	}
