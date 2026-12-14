@@ -61,6 +61,10 @@ func TestGetNodeInfoParsesSpeedLimit(t *testing.T) {
 			"host": "node.example.com",
 			"server_port": 443,
 			"speed_limit": 120,
+			"auto_speed_limit": {
+				"traffic_gb": 25.5,
+				"speed_limit": 2
+			},
 			"tls": 1,
 			"base_config": {
 				"push_interval": 60,
@@ -85,6 +89,9 @@ func TestGetNodeInfoParsesSpeedLimit(t *testing.T) {
 	}
 	if info.SpeedLimit != 120 {
 		t.Fatalf("expected SpeedLimit=120, got %d", info.SpeedLimit)
+	}
+	if !info.AutoSpeedLimit.Enabled() || info.AutoSpeedLimit.TrafficGB != 25.5 || info.AutoSpeedLimit.SpeedLimit != 2 {
+		t.Fatalf("unexpected AutoSpeedLimit: %+v", info.AutoSpeedLimit)
 	}
 }
 

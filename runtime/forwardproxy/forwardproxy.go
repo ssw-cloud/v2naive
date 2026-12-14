@@ -385,7 +385,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request, next caddyht
 		stats := &streamStats{}
 		doneReporting := make(chan struct{})
 		defer close(doneReporting)
-		go reportActiveTunnel(userID, authResult.UserID, clientIP, requestedHostPort, remoteHostPort, targetConn, stats, doneReporting)
+		go reportActiveTunnel(userID, authResult.UserID, clientIP, requestedHostPort, remoteHostPort, targetConn, stats, userLimiter, doneReporting)
 		emitV2naiveEvent(v2naiveTunnelEvent{
 			Type:   "open",
 			User:   userID,
@@ -863,7 +863,7 @@ func dualStream(target net.Conn, clientReader io.ReadCloser, clientWriter io.Wri
 	return nil
 }
 
-func reportActiveTunnel(user string, userID int, ip, host, target string, targetConn net.Conn, stats *streamStats, done <-chan struct{}) {
+func reportActiveTunnel(user string, userID int, ip, host, target string, targetConn net.Conn, stats *streamStats, userLimiter *dynamicRateLimiter, done <-chan struct{}) {
 	ticker := time.NewTicker(15 * time.Second)
 	defer ticker.Stop()
 	for {
@@ -884,9 +884,13 @@ func reportActiveTunnel(user string, userID int, ip, host, target string, target
 					Download: download,
 				})
 			}
-			if _, err := authorizeV2naiveUser(user, ip, host, target); err != nil {
+			authResp, err := authorizeV2naiveUser(user, ip, host, target)
+			if err != nil {
 				_ = targetConn.Close()
 				return
+			}
+			if userLimiter != nil {
+				userLimiter.SetSpeedLimit(authResp.SpeedLimit)
 			}
 		}
 	}

@@ -1,8 +1,11 @@
 package proxy
 
 import (
+	"path/filepath"
 	"testing"
+	"time"
 
+	"github.com/ssw-cloud/v2naive/internal/limiter"
 	panel "github.com/ssw-cloud/v2naive/internal/panel"
 )
 
@@ -76,5 +79,43 @@ func TestNodeSpeedLimitCapsUserSpeedLimit(t *testing.T) {
 		if got != tc.want {
 			t.Fatalf("%s: expected speed limit %d, got %d", tc.uuid, tc.want, got)
 		}
+	}
+}
+
+func TestDailyAutoSpeedLimitUpdatesLiveBucket(t *testing.T) {
+	loc := time.FixedZone("CST", 8*3600)
+	currentTime := time.Date(2026, 12, 14, 23, 58, 0, 0, loc)
+
+	server := NewWithOptions(&panel.NodeInfo{Id: 1}, []panel.UserInfo{
+		{Id: 7, Uuid: "user-7", SpeedLimit: 0},
+	}, nil, limiter.Options{
+		DailyLimit: limiter.DailyLimitConfig{
+			ThresholdBytes: 1000,
+			SpeedLimit:     2,
+			Location:       loc,
+			StatePath:      filepath.Join(t.TempDir(), "daily-traffic.json"),
+			Now:            func() time.Time { return currentTime },
+		},
+	})
+	defer server.Close()
+
+	bucket, reject := server.limiter.CheckLimit("user-7", "1.2.3.4")
+	if reject || bucket == nil {
+		t.Fatal("expected user-7 to be allowed with dynamic bucket handle")
+	}
+	if bucket.Get() != nil {
+		t.Fatal("expected unlimited user to start with nil inner bucket")
+	}
+
+	record := server.dailyTrafficRecorder(panel.UserInfo{Id: 7, Uuid: "user-7"})
+	record(1200)
+	if bucket.Get() == nil || bucket.Get().Capacity() != int64(2)*1000000/8 {
+		t.Fatalf("expected live bucket to switch to 2 Mbps, got %v", bucket.Get())
+	}
+
+	currentTime = time.Date(2026, 12, 15, 0, 0, 0, 0, loc)
+	server.limiter.ResetIfNewDay()
+	if bucket.Get() != nil {
+		t.Fatal("expected live bucket to return to unlimited after midnight reset")
 	}
 }

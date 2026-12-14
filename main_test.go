@@ -122,3 +122,48 @@ func TestPanelSnapshotCacheRoundTrip(t *testing.T) {
 		t.Fatalf("unexpected cached users/alive: users=%+v alive=%+v", loaded.Users, loaded.Alive)
 	}
 }
+
+func TestRequiresServerReloadSkipsSpeedLimitOnlyChanges(t *testing.T) {
+	base := &panel.NodeInfo{
+		Protocol:   "naive",
+		Host:       "edge.example",
+		ListenIP:   "0.0.0.0",
+		ServerPort: 443,
+		TLS:        1,
+		SpeedLimit: 100,
+		AutoSpeedLimit: panel.AutoSpeedLimitConfig{
+			TrafficGB:  25,
+			SpeedLimit: 2,
+		},
+		TLSSettings: panel.TlsSettings{
+			ServerName: "edge.example",
+			CertMode:   "file",
+		},
+		BaseConfig: panel.BaseConfig{
+			PushInterval: 60,
+			PullInterval: 60,
+		},
+	}
+
+	speedChanged := *base
+	speedChanged.SpeedLimit = 50
+	speedChanged.AutoSpeedLimit = panel.AutoSpeedLimitConfig{
+		TrafficGB:  10,
+		SpeedLimit: 1,
+	}
+	if requiresServerReload(base, &speedChanged) {
+		t.Fatal("expected speed-limit-only change to hot-update without reload")
+	}
+
+	portChanged := *base
+	portChanged.ServerPort = 8443
+	if !requiresServerReload(base, &portChanged) {
+		t.Fatal("expected server_port change to require reload")
+	}
+
+	sniChanged := *base
+	sniChanged.TLSSettings.ServerName = "other.example"
+	if !requiresServerReload(base, &sniChanged) {
+		t.Fatal("expected tls_settings change to require reload")
+	}
+}

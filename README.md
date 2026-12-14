@@ -43,24 +43,18 @@ Runtime:
   WorkingDir: /var/lib/v2naive
   AdminPortBase: 22019
 
-# 全局默认单用户最高限速（Mbps，0 表示不限速）
-SpeedLimit: 0
-
 Nodes:
   - ApiHost: "https://your-panel.example.com"
     NodeID: 1
     ApiKey: "your-server-token"
     Timeout: 15
     RetryCount: 2
-    # 可选：覆盖单个节点的单用户最高限速（Mbps，省略则继承顶层 SpeedLimit，0 表示不限速）
-    # SpeedLimit: 100
 ```
 
-限速优先级说明：
+限速说明（全部由 v2board 面板下发，节点定时同步热更新、不重启 Caddy）：
 
-- 顶层 `SpeedLimit` 作为所有节点的默认单用户最高速率（单位 Mbps，0 表示不限速）；单个节点可通过 `Nodes[].SpeedLimit` 覆盖（省略则继承顶层值，显式设为 `0` 则取消该节点的本地封顶）。
-- 若面板在节点配置中也下发了 `speed_limit`，节点级封顶取本地配置与面板配置中非零的较小值。
-- 实际对每个用户生效的速率为「节点级封顶」与「面板用户 `speed_limit`」中非零的较小值（用户限速更低则按用户限速，用户更高或未限速则按节点级封顶）。
+- **节点单用户最大速率（`speed_limit`，单位 Mbps）**：在 v2board 后台「系统配置 → 服务端」配置全局默认值，亦可在单个 Naive 节点编辑页覆盖；最终对用户生效的速率为 `min(节点最大速率, 面板用户 speed_limit)`（任一方为 `0` 表示不限速）。
+- **每日流量自动限速（`auto_speed_limit`）**：同样在 v2board 后台配置全局默认值或单节点覆盖（`traffic_gb` 与 `speed_limit`）。每个节点独立统计各用户当天累计上下行流量并持久化到 `<WorkingDir>/node-<NodeID>/daily-traffic.json`（默认 `/var/lib/v2naive/node-<NodeID>/daily-traffic.json`）；单用户当日累计超过 `traffic_gb`（按 `1 GB = 1024^3 B`）后自动限速至 `min(当前有效限速, auto_speed_limit.speed_limit)`，统一于**北京时间次日 `00:00`（`Asia/Shanghai`）**自动清空当日流量统计与限速名单并恢复原速。
 
 也可以直接复制 [config.yml.example](config.yml.example)。
 

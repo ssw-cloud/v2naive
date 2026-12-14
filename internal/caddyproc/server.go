@@ -48,9 +48,15 @@ type Server struct {
 }
 
 func New(node *panel.NodeInfo, users []panel.UserInfo, alive map[int]int, runtime conf.RuntimeConfig, nodeSpeedLimit int) *Server {
+	return NewWithOptions(node, users, alive, runtime, limiter.Options{
+		NodeSpeedLimit: nodeSpeedLimit,
+	})
+}
+
+func NewWithOptions(node *panel.NodeInfo, users []panel.UserInfo, alive map[int]int, runtime conf.RuntimeConfig, opts limiter.Options) *Server {
 	adminPort := runtime.AdminPortBase + node.Id
 	workDir := filepath.Join(runtime.WorkingDir, fmt.Sprintf("node-%d", node.Id))
-	effectiveSpeedLimit := limiter.DetermineSpeedLimit(nodeSpeedLimit, node.SpeedLimit)
+	opts.NodeSpeedLimit = limiter.DetermineSpeedLimit(opts.NodeSpeedLimit, node.SpeedLimit)
 	server := &Server{
 		node:       node,
 		runtime:    runtime,
@@ -61,7 +67,7 @@ func New(node *panel.NodeInfo, users []panel.UserInfo, alive map[int]int, runtim
 		userIDs:    make(map[string]int, len(users)),
 		stats:      make(map[string]*trafficCounter, len(users)),
 		online:     make(map[string]map[string]int),
-		limiter:    limiter.New(users, alive, effectiveSpeedLimit),
+		limiter:    limiter.NewWithOptions(users, alive, opts),
 	}
 	server.replaceUsers(users)
 	return server
@@ -130,19 +136,31 @@ func (s *Server) Start() error {
 		return err
 	}
 
-	log.WithFields(log.Fields{
+	s.limiter.StartDailyResetLoop()
+
+	fields := log.Fields{
 		"node_id":          s.node.Id,
 		"admin_addr":       s.adminAddr,
 		"addr":             fmt.Sprintf("%s:%d", s.node.ListenIP, s.node.ServerPort),
-		"node_speed_limit": s.limiter.NodeSpeedLimit,
-	}).Info("naive caddy runtime started")
+		"node_speed_limit": s.limiter.CurrentNodeSpeedLimit(),
+	}
+	if dailyCfg := s.limiter.DailyLimitConfig(); dailyCfg.Enabled() {
+		fields["auto_limit_gb"] = fmt.Sprintf("%.2f", float64(dailyCfg.ThresholdBytes)/(1024*1024*1024))
+		fields["auto_limit_speed"] = dailyCfg.SpeedLimit
+		if dailyCfg.Location != nil {
+			fields["auto_limit_tz"] = dailyCfg.Location.String()
+		}
+	}
+	log.WithFields(fields).Info("naive caddy runtime started")
 	return nil
 }
 
 func (s *Server) Close() error {
 	s.mu.Lock()
-	defer s.mu.Unlock()
-	return s.stopLocked()
+	err := s.stopLocked()
+	s.mu.Unlock()
+	s.limiter.Close()
+	return err
 }
 
 func (s *Server) stopLocked() error {
@@ -184,6 +202,10 @@ func (s *Server) UpdateUsers(added, deleted, modified, full []panel.UserInfo) {
 		s.applyUserDelta(added, deleted, modified)
 	}
 	s.limiter.UpdateUsers(added, deleted, modified)
+}
+
+func (s *Server) UpdateSpeedLimits(nodeSpeedLimit int, dailyCfg limiter.DailyLimitConfig) {
+	s.limiter.UpdateSpeedLimits(nodeSpeedLimit, dailyCfg)
 }
 
 func (s *Server) GetUserTrafficSlice(minTraffic int) []panel.UserTraffic {
@@ -1382,8 +1404,10 @@ func (s *Server) handleEventLine(raw string) {
 		s.statsMu.Unlock()
 	case "traffic":
 		s.getCounterForEvent(event).add(event.Upload, event.Download)
+		s.recordDailyTraffic(event.User, event.UserID, event.Upload+event.Download)
 	case "close":
 		s.getCounterForEvent(event).add(event.Upload, event.Download)
+		s.recordDailyTraffic(event.User, event.UserID, event.Upload+event.Download)
 		s.limiter.ReleaseIP(event.User, event.IP)
 		s.statsMu.Lock()
 		if ipMap, ok := s.online[event.User]; ok {
@@ -1681,4 +1705,24 @@ func (s *Server) handleRelease(w http.ResponseWriter, r *http.Request) {
 	}
 	s.limiter.ReleaseIP(req.User, req.IP)
 	w.WriteHeader(http.StatusNoContent)
+}
+
+func (s *Server) recordDailyTraffic(uuid string, uid int, total int64) {
+	if total <= 0 || uuid == "" {
+		return
+	}
+	if uid <= 0 {
+		uid = s.userIDByUUID(uuid)
+	}
+	result := s.limiter.RecordTraffic(uuid, uid, total)
+	if result.Triggered {
+		log.WithFields(log.Fields{
+			"node_id":          s.node.Id,
+			"user_id":          uid,
+			"daily_traffic_gb": fmt.Sprintf("%.2f", float64(result.TotalBytes)/(1024*1024*1024)),
+			"threshold_gb":     fmt.Sprintf("%.2f", float64(result.ThresholdBytes)/(1024*1024*1024)),
+			"auto_speed_limit": result.AutoSpeedLimit,
+			"effective_limit":  result.EffectiveLimit,
+		}).Info("user exceeded daily traffic threshold; auto speed limit enabled")
+	}
 }

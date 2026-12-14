@@ -9,9 +9,11 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	log "github.com/sirupsen/logrus"
 	"github.com/ssw-cloud/v2naive/internal/conf"
+	"github.com/ssw-cloud/v2naive/internal/limiter"
 	panel "github.com/ssw-cloud/v2naive/internal/panel"
 )
 
@@ -667,5 +669,63 @@ func TestAuthorizeRespectsPanelNodeSpeedLimitWhenLower(t *testing.T) {
 	}
 	if body["speed_limit"] != 60 {
 		t.Fatalf("expected speed_limit=60, got %+v", body)
+	}
+}
+
+func TestAutoSpeedLimitThrottlesAndResetsViaTunnelEvents(t *testing.T) {
+	loc := time.FixedZone("CST", 8*3600)
+	currentTime := time.Date(2026, 12, 14, 23, 59, 0, 0, loc)
+
+	server := NewWithOptions(&panel.NodeInfo{
+		Id:         10,
+		ServerPort: 443,
+		CertInfo: &panel.CertInfo{
+			CertFile: "/tmp/cert.pem",
+			KeyFile:  "/tmp/key.pem",
+		},
+	}, []panel.UserInfo{
+		{Id: 21, Uuid: "user-21", SpeedLimit: 50},
+	}, nil, conf.RuntimeConfig{
+		CaddyPath:     "/opt/v2naive/caddy",
+		WorkingDir:    t.TempDir(),
+		AdminPortBase: 22019,
+	}, limiter.Options{
+		DailyLimit: limiter.DailyLimitConfig{
+			ThresholdBytes: 1000,
+			SpeedLimit:     2,
+			Location:       loc,
+			StatePath:      filepath.Join(t.TempDir(), "daily-traffic.json"),
+			Now:            func() time.Time { return currentTime },
+		},
+	})
+	defer server.Close()
+
+	authorize := func() int {
+		t.Helper()
+		request := httptest.NewRequest(http.MethodPost, "/authorize", strings.NewReader(`{"user":"user-21","ip":"8.8.8.8"}`))
+		recorder := httptest.NewRecorder()
+		server.handleAuthorize(recorder, request)
+		if recorder.Code != http.StatusOK {
+			t.Fatalf("expected 200, got %d", recorder.Code)
+		}
+		var body map[string]int
+		if err := json.Unmarshal(recorder.Body.Bytes(), &body); err != nil {
+			t.Fatalf("decode body failed: %v", err)
+		}
+		return body["speed_limit"]
+	}
+
+	if got := authorize(); got != 50 {
+		t.Fatalf("expected initial speed_limit=50, got %d", got)
+	}
+
+	server.handleEventLine(`{"type":"traffic","user":"user-21","user_id":21,"ip":"8.8.8.8","upload":600,"download":500}`)
+	if got := authorize(); got != 2 {
+		t.Fatalf("expected auto-throttled speed_limit=2 after exceeding daily traffic, got %d", got)
+	}
+
+	currentTime = time.Date(2026, 12, 15, 0, 0, 1, 0, loc)
+	if got := authorize(); got != 50 {
+		t.Fatalf("expected speed_limit restored to 50 next day, got %d", got)
 	}
 }

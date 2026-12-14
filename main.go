@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"reflect"
 	"sort"
 	"strconv"
 	"strings"
@@ -18,6 +19,7 @@ import (
 	log "github.com/sirupsen/logrus"
 	"github.com/ssw-cloud/v2naive/internal/certutil"
 	"github.com/ssw-cloud/v2naive/internal/conf"
+	"github.com/ssw-cloud/v2naive/internal/limiter"
 	panel "github.com/ssw-cloud/v2naive/internal/panel"
 	"github.com/ssw-cloud/v2naive/internal/server"
 	"github.com/ssw-cloud/v2naive/internal/task"
@@ -76,7 +78,7 @@ func (c *Controller) Start() error {
 	c.userList = users
 	c.aliveList = cloneAliveList(aliveMap)
 	c.tag = node.Tag
-	runtimeServer, err := server.New(node, users, aliveMap, c.runtime, c.conf.EffectiveSpeedLimit())
+	runtimeServer, err := server.New(node, users, aliveMap, c.runtime, c.buildLimiterOptions(node))
 	if err != nil {
 		return fmt.Errorf("create runtime server error: %w", err)
 	}
@@ -276,6 +278,38 @@ func (c *Controller) panelSnapshotPath() string {
 	return filepath.Join(c.runtime.WorkingDir, fmt.Sprintf("node-%d", c.conf.NodeID), "panel-cache.json")
 }
 
+func (c *Controller) dailyTrafficStatePath() string {
+	return filepath.Join(c.runtime.WorkingDir, fmt.Sprintf("node-%d", c.conf.NodeID), "daily-traffic.json")
+}
+
+func (c *Controller) buildLimiterOptions(node *panel.NodeInfo) limiter.Options {
+	if node == nil {
+		return limiter.Options{}
+	}
+	return limiter.Options{
+		NodeSpeedLimit: node.SpeedLimit,
+		DailyLimit: limiter.DailyLimitConfig{
+			ThresholdBytes: node.AutoSpeedLimit.ThresholdBytes(),
+			SpeedLimit:     node.AutoSpeedLimit.SpeedLimit,
+			Location:       limiter.BeijingLocation(),
+			StatePath:      c.dailyTrafficStatePath(),
+		},
+	}
+}
+
+func requiresServerReload(oldNode, newNode *panel.NodeInfo) bool {
+	if oldNode == nil || newNode == nil {
+		return true
+	}
+	return oldNode.Protocol != newNode.Protocol ||
+		oldNode.Host != newNode.Host ||
+		oldNode.ListenIP != newNode.ListenIP ||
+		oldNode.ServerPort != newNode.ServerPort ||
+		oldNode.TLS != newNode.TLS ||
+		!reflect.DeepEqual(oldNode.TLSSettings, newNode.TLSSettings) ||
+		oldNode.BaseConfig != newNode.BaseConfig
+}
+
 func (c *Controller) triggerReload() {
 	select {
 	case c.reloadCh <- struct{}{}:
@@ -293,15 +327,27 @@ func (c *Controller) nodeInfoMonitor(ctx context.Context) error {
 		return nil
 	}
 	if newInfo != nil {
-		if err := c.savePanelSnapshot(&panelSnapshot{
-			Node:  newInfo,
-			Users: c.userList,
-			Alive: c.aliveList,
-		}); err != nil {
-			log.WithError(err).Warn("save panel cache failed")
+		if requiresServerReload(c.info, newInfo) {
+			if err := c.savePanelSnapshot(&panelSnapshot{
+				Node:  newInfo,
+				Users: c.userList,
+				Alive: c.aliveList,
+			}); err != nil {
+				log.WithError(err).Warn("save panel cache failed")
+			}
+			c.triggerReload()
+			return nil
 		}
-		c.triggerReload()
-		return nil
+		c.info.SpeedLimit = newInfo.SpeedLimit
+		c.info.AutoSpeedLimit = newInfo.AutoSpeedLimit
+		opts := c.buildLimiterOptions(newInfo)
+		c.server.UpdateSpeedLimits(opts.NodeSpeedLimit, opts.DailyLimit)
+		log.WithFields(log.Fields{
+			"node_id":          c.conf.NodeID,
+			"node_speed_limit": newInfo.SpeedLimit,
+			"auto_limit_gb":    newInfo.AutoSpeedLimit.TrafficGB,
+			"auto_limit_speed": newInfo.AutoSpeedLimit.SpeedLimit,
+		}).Info("updated node speed limits from panel")
 	}
 
 	newUsers, err := c.apiClient.GetUserList(ctx)

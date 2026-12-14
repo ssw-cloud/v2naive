@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"net/http"
 	"strconv"
 	"strings"
@@ -37,11 +38,12 @@ type NodeInfo struct {
 	Id           int
 	Tag          string
 	Protocol     string
-	Host         string      `json:"host"`
-	ListenIP     string      `json:"listen_ip"`
-	ServerPort   int         `json:"server_port"`
-	SpeedLimit   int         `json:"speed_limit"`
-	TLS          int         `json:"tls"`
+	Host           string               `json:"host"`
+	ListenIP       string               `json:"listen_ip"`
+	ServerPort     int                  `json:"server_port"`
+	SpeedLimit     int                  `json:"speed_limit"`
+	AutoSpeedLimit AutoSpeedLimitConfig `json:"auto_speed_limit"`
+	TLS            int                  `json:"tls"`
 	TLSSettings  TlsSettings `json:"tls_settings"`
 	BaseConfig   BaseConfig  `json:"base_config"`
 	CertInfo     *CertInfo
@@ -54,6 +56,22 @@ type BaseConfig struct {
 	PullInterval           int `json:"pull_interval"`
 	DeviceOnlineMinTraffic int `json:"device_online_min_traffic"`
 	NodeReportMinTraffic   int `json:"node_report_min_traffic"`
+}
+
+type AutoSpeedLimitConfig struct {
+	TrafficGB  float64 `json:"traffic_gb"`
+	SpeedLimit int     `json:"speed_limit"`
+}
+
+func (c AutoSpeedLimitConfig) ThresholdBytes() int64 {
+	if c.TrafficGB <= 0 {
+		return 0
+	}
+	return int64(math.Round(c.TrafficGB * 1024 * 1024 * 1024))
+}
+
+func (c AutoSpeedLimitConfig) Enabled() bool {
+	return c.ThresholdBytes() > 0 && c.SpeedLimit > 0
 }
 
 type TlsSettings struct {
@@ -254,6 +272,15 @@ func (cfg *NodeInfo) Normalize(nodeID int, apiHost string) error {
 		cfg.PullInterval = time.Duration(cfg.BaseConfig.PullInterval) * time.Second
 	} else if cfg.PullInterval <= 0 {
 		cfg.PullInterval = time.Minute
+	}
+	if cfg.SpeedLimit < 0 {
+		cfg.SpeedLimit = 0
+	}
+	if cfg.AutoSpeedLimit.TrafficGB < 0 {
+		cfg.AutoSpeedLimit.TrafficGB = 0
+	}
+	if cfg.AutoSpeedLimit.SpeedLimit < 0 {
+		cfg.AutoSpeedLimit.SpeedLimit = 0
 	}
 	cfg.CertInfo = cfg.buildCertInfo()
 	return nil

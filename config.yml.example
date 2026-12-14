@@ -8,14 +8,9 @@ Runtime:
   WorkingDir: /var/lib/v2naive
   AdminPortBase: 22019
 
-# 全局默认单用户最高限速（Mbps，0 表示不限速；若用户自身限速更低则按用户限速为准）
-SpeedLimit: 0
-
 Nodes:
   - ApiHost: "https://your-panel.example.com"
     NodeID: 1
     ApiKey: "your-server-token"
     Timeout: 15
     RetryCount: 2
-    # 可选：覆盖该节点的单用户最高限速（Mbps；省略则继承顶层 SpeedLimit，设为 0 则取消该节点本地限速）
-    # SpeedLimit: 100

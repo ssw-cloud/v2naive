@@ -19,33 +19,29 @@ func getUserRateLimiter(user string, speedLimit int) *dynamicRateLimiter {
 	if user == "" {
 		return nil
 	}
-	if speedLimit <= 0 {
-		if value, ok := v2naiveUserLimiters.Load(user); ok {
-			limiter := value.(*dynamicRateLimiter)
-			limiter.mu.Lock()
-			limiter.limiter = nil
-			limiter.bytesPerSec = 0
-			limiter.mu.Unlock()
-		}
-		v2naiveUserLimiters.Delete(user)
-		return nil
-	}
-
-	bytesPerSec := speedLimit * 1000000 / 8
-	if bytesPerSec <= 0 {
-		v2naiveUserLimiters.Delete(user)
-		return nil
-	}
-
 	value, _ := v2naiveUserLimiters.LoadOrStore(user, &dynamicRateLimiter{})
 	limiter := value.(*dynamicRateLimiter)
-	limiter.mu.Lock()
-	if limiter.limiter == nil || limiter.bytesPerSec != bytesPerSec {
-		limiter.limiter = rate.NewLimiter(rate.Limit(bytesPerSec), bytesPerSec)
-		limiter.bytesPerSec = bytesPerSec
-	}
-	limiter.mu.Unlock()
+	limiter.SetSpeedLimit(speedLimit)
 	return limiter
+}
+
+func (d *dynamicRateLimiter) SetSpeedLimit(speedLimit int) {
+	if d == nil {
+		return
+	}
+	bytesPerSec := 0
+	if speedLimit > 0 {
+		bytesPerSec = speedLimit * 1000000 / 8
+	}
+	d.mu.Lock()
+	if bytesPerSec <= 0 {
+		d.limiter = nil
+		d.bytesPerSec = 0
+	} else if d.limiter == nil || d.bytesPerSec != bytesPerSec {
+		d.limiter = rate.NewLimiter(rate.Limit(bytesPerSec), bytesPerSec)
+		d.bytesPerSec = bytesPerSec
+	}
+	d.mu.Unlock()
 }
 
 func (d *dynamicRateLimiter) WaitN(n int) error {
