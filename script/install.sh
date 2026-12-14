@@ -364,7 +364,24 @@ download_release_binary() {
   rm -rf "$workdir"
 }
 
+ensure_go_env() {
+  if [[ -z "${HOME:-}" ]]; then
+    export HOME="/root"
+  fi
+  if [[ -z "${GOPATH:-}" ]]; then
+    export GOPATH="${HOME}/go"
+  fi
+  if [[ -z "${GOMODCACHE:-}" ]]; then
+    export GOMODCACHE="${GOPATH}/pkg/mod"
+  fi
+  if [[ -z "${GOCACHE:-}" ]]; then
+    export GOCACHE="${HOME}/.cache/go-build"
+  fi
+  mkdir -p "$GOPATH" "$GOMODCACHE" "$GOCACHE"
+}
+
 ensure_go() {
+  ensure_go_env
   local current=""
   if command -v go >/dev/null 2>&1; then
     current="$(go version | awk '{print $3}' | sed 's/^go//')"
